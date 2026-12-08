@@ -6,9 +6,7 @@
 
 ib-ORAN (`ns3-iboran`) is an [ns-3](https://www.nsnam.org) module for testing intent-based orchestration in Open RAN. You write the control logic in Python as Open RAN apps, and ib-ORAN runs it against a simulated LTE or 5G NR network. Alongside standard KPIs, it reports how well the expressed intent on each link is satisfied.
 
-The apps follow the three Open RAN control loops. At the O-DU, dApps act in real time below 10 ms, and in the Near-RT RIC, xApps act between 10 ms and 1 s. rApps in the Non-RT RIC, which act above 1 s, are planned.
-
-LTE is simulated with an adapted version of the ns-3 `lte` module, and 5G NR with the [5G-LENA](https://gitlab.com/cttc-lena/nr) `nr` module.
+The apps follow the Open RAN control loops: dApps at the O-DU act in real time, below 10 ms, and xApps in the Near-RT RIC act between 10 ms and 1 s. rApps in the Non-RT RIC, above 1 s, are planned.
 
 ## Architecture
 
@@ -16,15 +14,13 @@ LTE is simulated with an adapted version of the ns-3 `lte` module, and 5G NR wit
   <img src="doc/architecture.png" alt="ib-ORAN architecture" width="70%"/>
 </div>
 
-ib-ORAN separates the network simulation from the control logic. On one side, the network simulator, written in C++ on top of ns-3, contains the RAN functions and the E2 and E3 agents that expose them. On the other side, the dApps and the Near-RT RIC with its xApps run in Python and reach those agents through the shared-memory interface of [ns3-ai](https://github.com/hust-diangroup/ns3-ai). The Non-RT RIC with its rApps is planned.
+The network simulator, written in C++ on ns-3, holds the RAN functions and the E2 and E3 agents that expose them. The dApps and the Near-RT RIC with its xApps run in Python and reach those agents through the shared-memory interface of [ns3-ai](https://github.com/hust-diangroup/ns3-ai). The Non-RT RIC, its rApps and the A1 interface are planned.
 
-The Near-RT RIC uses the E2 service models E2SM-KPM, E2SM-RC and E2SM-DAPP, and the dApps use the E3 service model (E3SM). The E2-E3 bridge relays E2SM-DAPP messages between the Near-RT RIC and the dApps. The fields of each message are listed in [service models](doc/service-models.md).
-
-E2SM-KPM and E2SM-RC are modeled on the O-RAN Alliance specifications, with only the fields the apps use, while E3 and E2SM-DAPP are not standardized yet. The A1 interface between the RICs is planned with the rApps.
+The Near-RT RIC uses the E2 service models E2SM-KPM, E2SM-RC and E2SM-DAPP, and the dApps use the E3 service model (E3SM). The E2-E3 bridge relays E2SM-DAPP messages between the two. The message fields are listed in [service models](doc/service-models.md).
 
 ## Installation
 
-ib-ORAN builds as an ns-3 contrib module. It is tested with [ns-3.48](https://gitlab.com/nsnam/ns-3-dev), [ns3-ai](https://github.com/hust-diangroup/ns3-ai) from its `main` branch, [5G-LENA nr](https://gitlab.com/cttc-lena/nr) 5.1 and Python 3.11. The full list of prerequisites and the step-by-step procedure are in [installation](doc/installation.md).
+ib-ORAN builds as an ns-3 contrib module. Prerequisites, steps and troubleshooting are in [installation](doc/installation.md).
 
 Clone ns-3 and the three contrib modules:
 
@@ -32,13 +28,14 @@ Clone ns-3 and the three contrib modules:
 git clone --branch ns-3.48 --depth 1 https://gitlab.com/nsnam/ns-3-dev.git ns-3
 cd ns-3
 git clone https://github.com/hust-diangroup/ns3-ai.git contrib/ai
+git -C contrib/ai checkout b8c9858
 rm -rf contrib/ai/examples
 git clone --branch v5.1 --depth 1 https://gitlab.com/cttc-lena/nr.git contrib/nr
 git clone https://github.com/Orange-OpenSource/ns3-iboran.git contrib/iboran
 ```
 
-> [!TIP]
-> The versions above are the tested ones. Newer releases are expected to work, but each nr release supports one ns-3 release, so pick a pair from the [nr release timeline](https://5g-lena.cttc.es/features/roadmap/).
+> [!IMPORTANT]
+> These are the tested versions. ib-ORAN does not build with nr v5.2 or later yet.
 
 Create a Python virtual environment in the ns-3 root and install the ns3-ai Python interfaces:
 
@@ -49,14 +46,14 @@ pip install -e contrib/ai/python_utils
 pip install -e contrib/ai/model/gym-interface/py
 ```
 
-Configure and build ns-3 with all contrib modules:
+Configure and build ns-3:
 
 ```shell
 ./ns3 configure --enable-examples --enable-tests
 ./ns3 build
 ```
 
-Run the setup script, which installs the Python dependencies of ib-ORAN into the virtual environment, rebuilds the module and verifies the installation:
+Run the setup script, which installs the Python dependencies of ib-ORAN, rebuilds the module and checks the installation:
 
 ```shell
 cd contrib/iboran
@@ -65,45 +62,37 @@ bash quick-setup.sh
 
 ## Usage
 
-The parameters, campaigns and reproducibility are described in [usage](doc/usage.md).
-
-### Single run
-
-A single simulation runs from `model/iboran_campaign`. From `contrib/iboran`:
+From `contrib/iboran`, with the virtual environment active:
 
 ```shell
 cd model/iboran_campaign
 python3 iboran_run.py --rat_type="NR" --k=3 --dapp_algo_ue_selection="ibTopKCqi"
 ```
 
-Parameters omitted on the command line take their values from [`iboranConfig.yaml`](model/iboran_campaign/iboranConfig.yaml). The full parameter list is in [usage](doc/usage.md#parameters).
+Parameters omitted on the command line take their values from [`iboranConfig.yaml`](model/iboran_campaign/iboranConfig.yaml). Parameters, campaigns and reproducibility are described in [usage](doc/usage.md).
 
-### Campaign
+For larger evaluations, [`iboran_campaign.py`](model/iboran_campaign/iboran_campaign.py) sweeps parameters and algorithms over Monte Carlo replications, and the notebook [`iboran_evaluation.ipynb`](notebook/iboran_evaluation.ipynb) compares the results.
 
-For larger evaluations, [`iboran_campaign.py`](model/iboran_campaign/iboran_campaign.py) sweeps parameters and control algorithms over Monte Carlo replications. The notebook [`iboran_evaluation.ipynb`](notebook/iboran_evaluation.ipynb) sets up a campaign and compares scheduling algorithms.
-
-Each run writes its [KPIs](doc/kpis.md), logs and a NetAnim animation file to `notebook/`. See [simulation data](doc/simulation-data.md) and [visualization](doc/visualization.md).
+Each run writes its [KPIs](doc/kpis.md), logs and a NetAnim animation to `notebook/` (see [simulation data](doc/simulation-data.md) and [visualization](doc/visualization.md)).
 
 ## Documentation
 
-| Document | Content |
-|---|---|
-| [Installation](doc/installation.md) | Prerequisites, installation steps and troubleshooting |
-| [Usage](doc/usage.md) | Run parameters, examples, campaigns and reproducibility |
-| [Apps](doc/apps.md) | Implemented dApps, xApps and rApps |
-| [Algorithms](doc/algorithms.md) | dApp UE selection and xApp RBG bounding algorithms |
-| [Service models](doc/service-models.md) | Message fields of each E2 and E3 service model |
-| [Simulation data](doc/simulation-data.md) | Payload formats, datasets, embedding models and run outputs |
-| [Application layer](doc/application.md) | Content types, criticality, A2A envelope models, packet framing and reception |
-| [KPIs](doc/kpis.md) | Standard, intent-based and control KPIs |
-| [Visualization](doc/visualization.md) | Viewing runs in NetAnim |
-| [Changelog](CHANGELOG.md) | Changes in each release |
+- [Installation](doc/installation.md): prerequisites, installation steps and troubleshooting
+- [Usage](doc/usage.md): parameters, campaigns and reproducibility
+- [Apps](doc/apps.md): dApps and xApps, and the planned rApps
+- [Algorithms](doc/algorithms.md): dApp UE selection and xApp RBG bounding algorithms
+- [Service models](doc/service-models.md): message fields of each E2 and E3 service model
+- [Simulation data](doc/simulation-data.md): payload formats, datasets, embedding models and run outputs
+- [Application layer](doc/application.md): content types, criticality, envelopes, packets, stream replay and reception
+- [KPIs](doc/kpis.md): standard, intent-based and control KPIs
+- [Visualization](doc/visualization.md): viewing runs in NetAnim
+- [Changelog](CHANGELOG.md): changes in each release
 
 ## Contributing
 
-Ask questions in [Discussions](https://github.com/Orange-OpenSource/ns3-iboran/discussions) and report bugs in [Issues](https://github.com/Orange-OpenSource/ns3-iboran/issues). Check existing issues before opening a new one. A bug report should state the ib-ORAN commit or release, the ns-3, ns3-ai, nr and Python versions, the OS and compiler, the command that failed and its full error output.
+Ask questions in [Discussions](https://github.com/Orange-OpenSource/ns3-iboran/discussions), and report bugs or request features in [Issues](https://github.com/Orange-OpenSource/ns3-iboran/issues). 
 
-Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening one. Everyone taking part in the project follows the [code of conduct](.github/CODE_OF_CONDUCT.md). A new dApp, xApp, rApp or algorithm must also be listed in [apps](doc/apps.md) or [algorithms](doc/algorithms.md).
+Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Everyone taking part follows the [code of conduct](.github/CODE_OF_CONDUCT.md).
 
 ## Citation
 
@@ -128,6 +117,7 @@ To cite the software itself:
   author  = {Agheli, Pouya and Lefebvre, Gr{\'e}goire},
   title   = {ib-ORAN: Intent-Based Open RAN},
   year    = {2026},
+  version = {4.0.0},
   url     = {https://github.com/Orange-OpenSource/ns3-iboran},
   license = {MIT}
 }

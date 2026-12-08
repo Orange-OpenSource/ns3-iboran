@@ -1,8 +1,8 @@
 # Service models
 
-This document lists the fields of the messages exchanged over the E2 and E3 interfaces, by service model and message type. Each message has collective fields, carried once per message, and per-UE fields, repeated for each UE in the message.
+This document lists the fields of the messages exchanged over the E2 and E3 interfaces. Each message has collective fields, carried once, and per-UE fields, repeated for each UE.
 
-Conventions used in the tables:
+Conventions:
 
 - *Type* is the message type code of `MessageType` in [`iboran_shm_protocol.py`](../model/iboran_interfaces/iboran_shm_protocol.py).
 - *Max UE* is `ProtocolLimits.MAX_UE_NUM` in the same file. *Max RBG* is the number of RBGs of the configured bandwidth.
@@ -55,10 +55,14 @@ Reported by the O-DU to the Near-RT RIC (E2SM-KPM Report Style 5, per UE). Measu
 | Content ID (extension) | - | Object ID string | `char[MAX_ID_LEN]` |
 | Head-of-line delay (extension) | ms | - | `uint32` |
 
-The RAN sends one indication per reporting period subscribed at setup. In the other TTIs or slots, Present is 0 and the per-UE fields are empty. Actual throughput is `DRB.UEThpDl/Ul` of TS 28.552, averaged over the last 100 ms. Data volume served is `DRB.RlcSduTransmittedVolumeDL/UL`: the bytes scheduled for the UE since its previous report, over all layers, without padding. The collection period runs from `collectionStartTime` to the indication, and `granularityPeriod` gives its length. It can exceed the subscribed period when no UE had data at the end of a period.
+- The RAN sends one indication per reporting period subscribed at setup. In the other TTIs or slots, Present is 0 and the per-UE fields are empty.
+- The collection period runs from `collectionStartTime` to the indication, and `granularityPeriod` gives its length. It can exceed the subscribed period when no UE had data at the end of a period.
+- Actual throughput is `DRB.UEThpDl/Ul` of TS 28.552, averaged over the last 100 ms.
+- Data volume served is `DRB.RlcSduTransmittedVolumeDL/UL`: the data scheduled for the UE since its previous report, over all layers, without padding.
+- CQI is the wideband CQI reported by the UE on the downlink, and the CQI of the mean SINR measured by the gNB or eNodeB on the uplink (TS 36.213 Table 7.2.3-1). On both links, outer-loop link adaptation corrects it so that 10 % of first transmissions fail.
 
 > [!NOTE]
-> Data volume is counted when the RAN schedules the data, not when it is received. On the uplink it can therefore exceed the volume received. A UE is reported only when it has data waiting, so data sent after its last report is not counted.
+> Data volume is counted when the RAN schedules the data, not when it is received, so on the uplink it can exceed the volume received. A UE is reported only when it has data waiting, so data sent after its last report is not counted.
 
 ### E2SM-RC RIC CONTROL REQUEST
 
@@ -185,9 +189,7 @@ Sent by the local dApp to the RAN function to control it in real time.
 
 ## Setup and control outcome
 
-Before its first indication, the RAN function sends a setup request, which stands for E2 SETUP and E3 SETUP. The apps answer with the subscription, which stands for RIC SUBSCRIPTION and E3 SETUP RESPONSE.
-
-A phase field in each shared-memory message tells setup (`0`) from run (`1`).
+Before its first indication, the RAN function sends a setup request, standing for E2 SETUP and E3 SETUP. The apps answer with a setup response, standing for RIC SUBSCRIPTION and E3 SETUP RESPONSE. A phase field in each shared-memory message tells setup (`0`) from run (`1`).
 
 | Setup request field | Unit | Range | Data type |
 |---|---|---|---|
@@ -201,7 +203,7 @@ A phase field in each shared-memory message tells setup (`0`) from run (`1`).
 | KPM reporting period | ms | multiple of 10 | `uint32` |
 | dApp ID | - | - | `uint16` |
 
-Every indication carries the outcome of the previous control requests of its link, which stands for RIC CONTROL ACKNOWLEDGE and RIC CONTROL FAILURE.
+Every indication carries the outcome of the previous control requests of its link, standing for RIC CONTROL ACKNOWLEDGE and RIC CONTROL FAILURE.
 
 | Control outcome field | Unit | Range | Data type |
 |---|---|---|---|
@@ -211,4 +213,15 @@ Every indication carries the outcome of the previous control requests of its lin
 | E2SM-RC request SN | - | - | `uint32` |
 | E2SM-RC cause | - | `ControlCause` | `uint8` |
 
-Cause `NONE` acknowledges the request. Otherwise the cause is the last failure of the request. Causes are listed in `ControlCause` in [`iboran_shm_protocol.py`](../model/iboran_interfaces/iboran_shm_protocol.py).
+Cause `NONE` acknowledges the request; any other cause is the last failure of the request. Causes are defined in `ControlCause` in [`iboran_shm_protocol.py`](../model/iboran_interfaces/iboran_shm_protocol.py):
+
+| Cause | Code | Meaning |
+|---|---|---|
+| `NONE` | 0 | Request acknowledged |
+| `INVALID_TYPE` | 1 | Wrong message type code |
+| `WRONG_DIRECTION` | 2 | Link direction differs from that of the indication |
+| `INVALID_RNTI` | 3 | RNTI unknown to the scheduler |
+| `INVALID_MCS` | 4 | MCS above 28 |
+| `RBG_OUT_OF_RANGE` | 5 | RBG range empty, beyond the band, or above the UE's xApp bound |
+| `INVALID_RAN_FUNCTION` | 6 | E2SM-RC request with a RAN function ID other than RC |
+| `TBS_TOO_SMALL` | 7 | Transport block below the MAC minimum: 7 B plus the MAC subheader on NR, 7 B on the LTE uplink |

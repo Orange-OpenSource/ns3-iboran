@@ -4,28 +4,30 @@ This document lists the built-in algorithms of the dApp and xApp MAC schedulers 
 
 ## Variants
 
-Every algorithm comes in two variants:
+Every algorithm has two variants:
 
 | Variant | Name | Behavior |
 |---|---|---|
-| Standard | `<Algorithm>` | Applies the policy to the reported measurements only. |
-| Intent-based | `ib<Algorithm>` | Incorporates the intent of each link direction in addition to the measurements, prioritizing the candidate UEs whose content matches the intent. |
+| Standard | `<Algorithm>` | Decides from the reported measurements only |
+| Intent-based | `ib<Algorithm>` | Also receives the intent of each link and takes it into account |
+
+A UE is intent-relevant on a link when its content ID matches the intent of that link (see [object IDs and intents](simulation-data.md#object-ids-and-intents)). How an intent-based variant uses the intent depends on the algorithm:
+
+- MAC scheduling algorithms: the candidates are the UEs with data in their buffer, and the intent-based variant keeps the intent-relevant UEs first, then adds the other UEs as long as the demand of all candidates fits the available RBGs
 
 > [!NOTE]
 > Learning-based algorithms for the dApp and the xApp are implemented and will be publicly released in an upcoming version.
 
 ## dApp UE selection
 
-The dApp algorithms select the UEs to schedule in each TTI or slot. `--k` sets the maximum number of selected UEs, and only UEs with data in their buffer are candidates. The algorithms fall into five families:
+The dApp algorithms select up to `--k` UEs among the candidates in each TTI or slot. They fall into five families:
 
-| Family | Strategy |
-|---|---|
-| Random and round-robin | Baselines with no metric-driven selection |
-| Top-k | Selects the *k* UEs with the highest metric value |
-| Greedy | Selects the *k* UEs with the highest metric value per RBG demanded |
-| DP | Selects the UE set that maximizes the summed metric within the available RBGs, solved as a knapsack problem with dynamic programming |
+- Random and round-robin: baselines without a metric
+- Top-k: the *k* UEs with the highest metric
+- Greedy: the *k* UEs with the highest metric per RBG demanded
+- DP: the UE set with the highest summed metric within the available RBGs, solved as a knapsack problem by dynamic programming
 
-The metric-driven families use one of five metrics: CQI, buffer size, proportional fairness, content criticality, or a weighted combination of these (multi-criteria). Each of these families has one algorithm per metric, named `<Family><Metric>`. The intent-based variant adds the prefix `ib`.
+The top-k, greedy and DP families have one algorithm per metric, named `<Family><Metric>`:
 
 | Metric | Top-k | Greedy | DP |
 |---|---|---|---|
@@ -33,7 +35,7 @@ The metric-driven families use one of five metrics: CQI, buffer size, proportion
 | Buffer size | `TopKBufferSize` | `GreedyBufferSize` | `DpBufferSize` |
 | Proportional fairness | `TopKPropFairness` | `GreedyPropFairness` | `DpPropFairness` |
 | Content criticality | `TopKCriticality` | `GreedyCriticality` | `DpCriticality` |
-| Multi-criteria | `TopKMultiCriteria` | `GreedyMultiCriteria` | `DpMultiCriteria` |
+| Multi-criteria, a weighted combination of the four above | `TopKMultiCriteria` | `GreedyMultiCriteria` | `DpMultiCriteria` |
 
 | Algorithm | Name | Description |
 |---|---|---|
@@ -42,9 +44,9 @@ The metric-driven families use one of five metrics: CQI, buffer size, proportion
 
 ## xApp RBG bounding
 
-The xApp algorithms set, for each candidate UE, the maximum number of RBGs the dApp may grant in one TTI or slot. A bound holds until the xApp replaces it.
+The xApp algorithms set, for each candidate UE, the maximum number of RBGs the dApp may grant it in one TTI or slot. A bound holds until the xApp replaces it.
 
 | Algorithm | Name | Description |
 |---|---|---|
-| Bypass | `Bypass` | Gives every candidate UE the full number of available RBGs, so the xApp does not constrain the dApp. Serves as a baseline. |
-| Clamp | `Clamp` | Bounds the RBG grant of each candidate UE to its current demand |
+| Bypass | `Bypass` | Gives every candidate the full number of available RBGs, so the dApp is not constrained. Baseline. |
+| Clamp | `Clamp` | Bounds each candidate to the RBGs its buffer needs |
